@@ -95,13 +95,13 @@ QPushButton {{
 }}
 QPushButton:hover {{ background: {HOVER}; }}
 QPushButton:pressed {{ background: {SELECTED}; }}
-QPushButton:focus {{ outline: none; border: 1px solid {ACCENT}; }}
+QPushButton[kbfocus="true"] {{ outline: none; border: 1px solid {ACCENT}; }}
 QPushButton:disabled {{ color: {TEXT_3}; background: transparent; border-color: {BORDER}; }}
 
 QPushButton[variant="primary"] {{ background: {ACCENT}; border: 1px solid {ACCENT}; color: {ON_ACCENT}; font-weight: 600; }}
 QPushButton[variant="primary"]:hover {{ background: {ACCENT_HOVER}; border-color: {ACCENT_HOVER}; }}
 QPushButton[variant="primary"]:pressed {{ background: {ACCENT_PRESSED}; border-color: {ACCENT_PRESSED}; }}
-QPushButton[variant="primary"]:focus {{ border: 2px solid {TEXT_3}; }}
+QPushButton[variant="primary"][kbfocus="true"] {{ border: 2px solid {TEXT_3}; }}
 QPushButton[variant="primary"]:disabled {{ background: {ELEVATED}; border-color: {ELEVATED}; color: {TEXT_3}; }}
 
 QPushButton[variant="outline"] {{ background: transparent; border: 1px solid {GHOST_BORDER}; }}
@@ -109,20 +109,20 @@ QPushButton[variant="outline"]:hover {{ background: {ELEVATED}; }}
 
 QPushButton[variant="ghost"], QPushButton[variant="icon"] {{ background: transparent; border: 1px solid transparent; color: {TEXT_2}; }}
 QPushButton[variant="ghost"]:hover, QPushButton[variant="icon"]:hover {{ background: {HOVER}; color: {TEXT}; }}
-QPushButton[variant="ghost"]:focus, QPushButton[variant="icon"]:focus {{ border: 1px solid {ACCENT}; }}
+QPushButton[variant="ghost"][kbfocus="true"], QPushButton[variant="icon"][kbfocus="true"] {{ border: 1px solid {ACCENT}; }}
 QPushButton[variant="ghost"]:disabled, QPushButton[variant="icon"]:disabled {{ background: transparent; border-color: transparent; color: {TEXT_3}; }}
 QPushButton[variant="icon"] {{ min-width: 32px; max-height: 32px; padding: 0 6px; font-size: {FONT_META}px; }}
 
 QPushButton[variant="quietDanger"] {{ background: transparent; border: 1px solid transparent; color: {TEXT_2}; }}
 QPushButton[variant="quietDanger"]:hover {{ background: {DANGER_SOFT}; color: {DANGER}; }}
-QPushButton[variant="quietDanger"]:focus {{ border: 1px solid {ACCENT}; }}
+QPushButton[variant="quietDanger"][kbfocus="true"] {{ border: 1px solid {ACCENT}; }}
 
 QPushButton[variant="play"] {{
     background: {TEXT}; border: none; border-radius: 17px; padding: 0;
     min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px;
 }}
 QPushButton[variant="play"]:hover {{ background: #FFFFFF; }}
-QPushButton[variant="play"]:focus {{ border: 2px solid {ACCENT}; }}
+QPushButton[variant="play"][kbfocus="true"] {{ border: 2px solid {ACCENT}; }}
 QPushButton[variant="play"]:disabled {{ background: {HOVER}; }}
 
 /* composer */
@@ -406,10 +406,24 @@ def _dark_titlebar(widget):
 
 
 class _TitlebarFilter(QObject):
-    """Darkens the titlebar of every top-level window (main window, message boxes) when first shown."""
+    """Darkens the titlebar of every top-level window (main window, message boxes) when first shown.
+    Also marks buttons focused by a real Tab press (kbfocus), so the focus ring never shows for the
+    focus Qt hands a window's first button when it opens."""
+    tabbed = False
 
     def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Show and obj.isWidgetType() and obj.isWindow() and not obj.property("_darkened"):
+        t = ev.type()
+        if t == QEvent.KeyPress:
+            self.tabbed = ev.key() in (Qt.Key_Tab, Qt.Key_Backtab)
+        elif t in (QEvent.MouseButtonPress, QEvent.Show):
+            self.tabbed = False
+        if t in (QEvent.FocusIn, QEvent.FocusOut) and isinstance(obj, QPushButton):
+            on = t == QEvent.FocusIn and self.tabbed
+            if obj.property("kbfocus") != on:
+                obj.setProperty("kbfocus", on)
+                obj.style().unpolish(obj)
+                obj.style().polish(obj)
+        if t == QEvent.Show and obj.isWidgetType() and obj.isWindow() and not obj.property("_darkened"):
             obj.setProperty("_darkened", True)
             _dark_titlebar(obj)
         return False
