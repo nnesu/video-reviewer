@@ -15,6 +15,7 @@ reader) can use directly.
   - `review.md` — every comment with timecode, frame number, highlight (px and normalized) and image path
   - `review.json` — the same data, machine-readable
   - `frames/` — the frame for each comment with the highlight drawn on; `frames/raw/` holds clean copies
+- **Finish Review** in the export dialog closes the video (the review stays saved) so the file can be edited or replaced
 - Reopening a reviewed video asks before replacing the old review
 
 ## Run from source

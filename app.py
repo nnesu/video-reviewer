@@ -496,7 +496,8 @@ class MainWindow(QMainWindow):
         lay.addWidget(T.frame("hairline"))
         bottom = QHBoxLayout()
         keep_btn = T.button("Keep Reviewing", variant="ghost")
-        finish_btn = T.button("Finish && Close", variant="primary", tooltip="Finish reviewing and close the window")
+        finish_btn = T.button("Finish Review", variant="primary",
+                              tooltip="Close the video so it can be edited or replaced. The review stays saved.")
         bottom.addStretch()
         bottom.addWidget(keep_btn)
         bottom.addWidget(finish_btn)
@@ -510,7 +511,22 @@ class MainWindow(QMainWindow):
         keep_btn.clicked.connect(dlg.reject)
         finish_btn.clicked.connect(dlg.accept)
         if dlg.exec() == QDialog.Accepted:
-            self.close()  # everything is already saved above
+            self.close_video()  # everything is already saved above
+
+    def close_video(self):
+        """Unload the video so the player releases its file lock and the file can be overwritten."""
+        self.end_comment()
+        self.player.stop()
+        self.player.setSource(QUrl())
+        self.video_path = None
+        self.comments = []
+        self.refresh_list()
+        self.name_lbl.setText("Video Reviewer")
+        self.file_lbl.setText("No video loaded")
+        self.file_lbl.setToolTip("")
+        self.setWindowTitle("Video Reviewer")
+        self.slider.setRange(0, 0)
+        self.time_lbl.setText("00:00:00.000 | frame 0")
 
     # ---------- transport ----------
     def on_position(self, ms):
