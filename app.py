@@ -9,16 +9,16 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSizeF, QRectF, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QKeySequence, QPainter, QPainterPath, QPen, QRegion, QShortcut
-from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
+from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaMetaData, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 import theme as T
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFrame, QGraphicsRectItem, QGridLayout, QGraphicsScene, QGraphicsView,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
     QPlainTextEdit, QPushButton, QSizePolicy, QSlider, QSplitter, QStyle, QVBoxLayout, QWidget,
 )
 
-from browser import VideoBrowser
+from browser import VideoBrowser, settings
 import shortcuts as S
 
 
@@ -28,6 +28,10 @@ def fmt(ms):
     m, r = divmod(r, 60_000)
     s, ms = divmod(r, 1000)
     return f"{h:02}:{m:02}:{s:02}.{ms:03}"
+
+
+def audio_id(dev):
+    return bytes(dev.id()).decode(errors="replace")
 
 
 def frame_at(ms, fps):
@@ -179,8 +183,11 @@ class MainWindow(QMainWindow):
         self.pending = None
 
         self.player = QMediaPlayer(self)
-        self.audio = QAudioOutput(self)
-        self.player.setAudioOutput(self.audio)
+        self.audio = None
+        self.set_audio_output(settings().value("audio_device", ""))  # "" = follow the Windows default
+        # Device plugged/unplugged or Windows default changed: re-bind instead of staying on the old device.
+        self.media_devices = QMediaDevices(self)
+        self.media_devices.audioOutputsChanged.connect(lambda: self.set_audio_output(self.audio_id))
         self.view = VideoView()
         self.player.setVideoOutput(self.view.item)
 
@@ -200,8 +207,11 @@ class MainWindow(QMainWindow):
         open_btn.clicked.connect(self.open_dialog)
         keys_btn = T.button("", "keyboard", "icon")
         keys_btn.clicked.connect(self.open_shortcuts)
+        self.audio_btn = T.button("", "speaker", "icon")
+        self.audio_btn.clicked.connect(self.audio_menu)
         hl.addWidget(self.name_lbl)
         hl.addWidget(self.file_lbl, 1)
+        hl.addWidget(self.audio_btn)
         hl.addWidget(keys_btn)
         hl.addWidget(open_btn)
 
@@ -225,7 +235,7 @@ class MainWindow(QMainWindow):
             ("5s", "fwd5", "Forward 5 seconds", lambda: self.seek_rel(5000)),
         ]
         tips = {"play": (self.play_btn, "Play / Pause"), "open": (open_btn, "Open a video file"),
-                "shortcuts": (keys_btn, "Keyboard shortcuts")}
+                "shortcuts": (keys_btn, "Keyboard shortcuts"), "audio": (self.audio_btn, "Audio output")}
         center = QHBoxLayout()
         center.setSpacing(4)
         for text, ic, tip, fn in buttons:
@@ -369,7 +379,7 @@ class MainWindow(QMainWindow):
             "save": busy(self.save_comment), "cancel": busy(self.end_comment),
             "clear": busy(lambda: self.view.set_norm(None)), "edit": self.edit_selected,
             "delete": idle(self.delete_selected), "open": idle(self.open_dialog), "export": idle(self.export),
-            "shortcuts": self.open_shortcuts,
+            "shortcuts": self.open_shortcuts, "audio": self.audio_menu,
         }
         self.tips = tips
         self.shortcuts = {}
@@ -378,6 +388,41 @@ class MainWindow(QMainWindow):
             self.shortcuts[a].activated.connect(fn)
         self.apply_shortcuts(S.load())
         self.list.setFocus()  # else the first header button starts focused and shows its focus ring
+
+    # ---------- audio output ----------
+    def set_audio_output(self, dev_id):
+        """(Re)connect audio to the device with this id, or to the Windows default when "" or not plugged in.
+        A fresh QAudioOutput each time: re-setting the same device does not reopen a stale connection."""
+        self.audio_id = dev_id
+        dev = next((d for d in QMediaDevices.audioOutputs() if audio_id(d) == dev_id), None) if dev_id else None
+        old = self.audio
+        self.audio = QAudioOutput(dev or QMediaDevices.defaultAudioOutput(), self)
+        if old:
+            self.audio.setVolume(old.volume())
+            self.audio.setMuted(old.isMuted())
+        self.player.setAudioOutput(None)  # Qt 6.12: swapping outputs directly leaves the player with none
+        self.player.setAudioOutput(self.audio)
+        if old:
+            old.deleteLater()
+
+    def choose_audio(self, dev_id):
+        settings().setValue("audio_device", dev_id)
+        self.set_audio_output(dev_id)
+
+    def audio_menu(self):
+        m = QMenu(self)
+        def add(label, dev_id):
+            a = m.addAction(label)
+            a.setCheckable(True)
+            a.setChecked(self.audio_id == dev_id)
+            a.triggered.connect(lambda: self.choose_audio(dev_id))
+        add(f"System Default ({QMediaDevices.defaultAudioOutput().description()})", "")
+        m.addSeparator()
+        for d in QMediaDevices.audioOutputs():
+            add(d.description(), audio_id(d))
+        m.addSeparator()
+        m.addAction("Refresh Connection", lambda: self.set_audio_output(self.audio_id))
+        m.exec(self.audio_btn.mapToGlobal(self.audio_btn.rect().bottomLeft()))
 
     # ---------- shortcuts ----------
     def apply_shortcuts(self, keys):

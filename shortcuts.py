@@ -21,6 +21,7 @@ ACTIONS = [
     ("delete", "Delete selected comment", ""),
     ("open", "Open video", ""),
     ("export", "Export review", ""),
+    ("audio", "Audio output menu", ""),
     ("shortcuts", "Keyboard shortcuts", "Ctrl+,"),
 ]
 DEFAULTS = {a: d for a, _, d in ACTIONS}

@@ -11,6 +11,8 @@ reader) can use directly.
 - Frame-specific comments with an optional highlight box; edit or delete them from the side panel.
   In the comment box, Enter saves, Esc cancels and Shift+Enter adds a new line
 - Keyboard shortcut settings (keyboard button in the header, or Ctrl+,): assign or clear a key for every action
+- Audio output menu (speaker button in the header): pick a device or follow the Windows default, and
+  Refresh Connection if sound is stuck on the wrong device. It also re-connects by itself when devices change
 - Export writes `<video>_review/` next to the video:
   - `review.md` — every comment with timecode, frame number, highlight (px and normalized) and image path
   - `review.json` — the same data, machine-readable
