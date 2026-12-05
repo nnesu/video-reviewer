@@ -1,8 +1,7 @@
 # Video Reviewer
 
 A Windows desktop app for frame-accurate video review. Open a video, pause on any frame, write a comment and
-optionally drag a box over the part of the frame it's about. Comments are exported in a format Claude (or any
-reader) can use directly.
+optionally drag a box over the part of the frame it's about, then export the review.
 
 ## Features
 
@@ -14,8 +13,9 @@ reader) can use directly.
 - Audio output menu (speaker button in the header): pick a device or follow the Windows default, and
   Refresh Connection if sound is stuck on the wrong device. It also re-connects by itself when devices change
 - Export writes `<video>_review/` next to the video:
-  - `review.md` — every comment with timecode, frame number, highlight (px and normalized) and image path
-  - `review.json` — the same data, machine-readable
+  - `review.md` — the review in Markdown: video details, an overview table of all comments, then each comment
+    with its timecode, frame number, highlighted area and the frame image
+  - `review.json` — the same data as JSON; the app uses it to reopen a review
   - `frames/` — the frame for each comment with the highlight drawn on; `frames/raw/` holds clean copies
 - **Finish Review** in the export dialog closes the video (the review stays saved) so the file can be edited or replaced
 - Reopening a reviewed video asks before replacing the old review

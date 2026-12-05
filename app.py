@@ -1,5 +1,5 @@
 """Video Reviewer: play a video, leave frame-accurate comments with optional highlight boxes,
-export a review folder (review.md + review.json + annotated frame PNGs) for Claude to read."""
+export a review folder (review.md + review.json + annotated frame PNGs)."""
 import json
 import math
 import shutil
@@ -57,29 +57,47 @@ def probe_fps(path):
 
 
 def build_markdown(info, comments):
+    """review.md: a video summary and an overview table to scan, then one section per comment with its
+    frame image embedded. Plain Markdown, so it reads well in a viewer, a text editor or an AI tool."""
+    def cell(text, limit=80):
+        t = " ".join(text.split())
+        t = t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
+        return t.replace("|", "\\|")  # a bare | would split the table cell
+
+    def area(h, short=False):
+        if not h:
+            return "Whole frame" if short else "none, the comment is about the whole frame"
+        px = f"x={h['x']}, y={h['y']}, {h['w']}×{h['h']} px"
+        if short:
+            return px
+        return f"{px} (from left {h['nx']:.1%}, from top {h['ny']:.1%}, size {h['nw']:.1%} × {h['nh']:.1%} of the frame)"
+
     lines = [
         f"# Video review: {info['name']}",
         "",
-        f"- Video file: `{info['path']}`",
-        f"- Resolution: {info['width']}x{info['height']} px | FPS: {info['fps']:.3f} | Duration: {fmt(info['duration_ms'])}",
-        f"- Comments: {len(comments)}",
-        "- Each comment has an image of the exact frame; the highlighted area (if any) is drawn as a red box.",
-        "- Highlight coordinates are in source-video pixels, origin top-left; `norm` = fraction of frame width/height.",
+        "| Video | |",
+        "|---|---|",
+        f"| File | `{info['path']}` |",
+        f"| Resolution | {info['width']}×{info['height']} px |",
+        f"| Frame rate | {info['fps']:.3f} fps |",
+        f"| Duration | {fmt(info['duration_ms'])} |",
+        f"| Comments | {len(comments)} |",
+        "",
+        "Times are `HH:MM:SS.mmm` from the start of the video. Highlighted areas are in video pixels from the "
+        "top-left corner, and each is marked with a red box on its frame image.",
         "",
     ]
-    for i, c in enumerate(comments, 1):
-        lines += [f"## {i}. {fmt(c['time_ms'])} | frame {c['frame']}", ""]
-        lines += ["> " + ln for ln in c["text"].splitlines() or [""]]
+    if comments:
+        lines += ["## Overview", "", "| # | Time | Frame | Area | Comment |", "|---|---|---|---|---|"]
+        lines += [f"| {i} | {fmt(c['time_ms'])} | {c['frame']} | {area(c.get('highlight'), True)} | {cell(c['text'])} |"
+                  for i, c in enumerate(comments, 1)]
         lines.append("")
-        h = c.get("highlight")
-        if h:
-            lines.append(
-                f"- Highlight: x={h['x']}, y={h['y']}, w={h['w']}, h={h['h']} px "
-                f"(norm x={h['nx']:.4f}, y={h['ny']:.4f}, w={h['nw']:.4f}, h={h['nh']:.4f})"
-            )
-        else:
-            lines.append("- Highlight: none (comment applies to the whole frame)")
-        lines += [f"- Frame image: frames/{c['image']}", ""]
+    for i, c in enumerate(comments, 1):
+        lines += ["---", "", f"## {i}. {fmt(c['time_ms'])} · frame {c['frame']}", ""]
+        lines += ["> " + ln if ln else ">" for ln in c["text"].splitlines() or [""]]
+        lines += ["", f"- **Highlighted area:** {area(c.get('highlight'))}",
+                  f"- **Frame image:** `frames/{c['image']}`", "",
+                  f"![Frame {c['frame']}](frames/{c['image']})", ""]
     return "\n".join(lines)
 
 
@@ -729,8 +747,12 @@ def selftest():
     md = build_markdown({"name": "v.mp4", "path": "C:/v.mp4", "fps": 30, "width": 1920, "height": 1080, "duration_ms": 5000},
                         [{"id": 1, "time_ms": 1000, "frame": 30, "text": "fix\nthis", "image": "c001_f000030.png",
                           "highlight": {"x": 1, "y": 2, "w": 3, "h": 4, "nx": .1, "ny": .2, "nw": .3, "nh": .4}}])
-    assert "## 1. 00:00:01.000 | frame 30" in md and "> fix\n> this" in md and "x=1, y=2, w=3, h=4" in md
-    assert "- Frame image: frames/c001_f000030.png" in md and "- Time:" not in md
+    assert "## 1. 00:00:01.000 · frame 30" in md and "> fix\n> this" in md and "x=1, y=2, 3×4 px" in md
+    assert "`frames/c001_f000030.png`" in md and "![Frame 30](frames/c001_f000030.png)" in md
+    assert "| 1 | 00:00:01.000 | 30 | x=1, y=2, 3×4 px | fix this |" in md
+    md = build_markdown({"name": "v", "path": "v", "fps": 30, "width": 1, "height": 1, "duration_ms": 0},
+                        [{"time_ms": 0, "frame": 0, "text": "a | b", "image": "x.png"}])
+    assert "| Whole frame | a \\| b |" in md and "## Overview" in md
     print("selftest ok")
 
 
